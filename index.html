@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hand Gesture Recognition - Index Finger Tracking</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: white;
+        }
+
+        .container {
+            text-align: center;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            margin-bottom: 30px;
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .video-container {
+            position: relative;
+            display: inline-block;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+            background: #000;
+            width: 800px;
+            height: 600px;
+        }
+
+        #videoElement {
+            width: 640px;
+            height: 480px;
+            display: none;
+            background: #000;
+        }
+
+        #outputCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1200px;
+            height: 800px;
+            pointer-events: none;
+            border-radius: 15px;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .start-btn {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+        }
+
+        .start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.4);
+        }
+
+        .stop-btn {
+            background: linear-gradient(45deg, #f44336, #da190b);
+            color: white;
+        }
+
+        .stop-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(244, 67, 54, 0.4);
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: bold;
+        }
+
+        .status.detected {
+            background: rgba(76, 175, 80, 0.2);
+            border: 2px solid #4CAF50;
+            color: #4CAF50;
+        }
+
+        .status.not-detected {
+            background: rgba(244, 67, 54, 0.2);
+            border: 2px solid #f44336;
+            color: #f44336;
+        }
+
+        .info {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .info h3 {
+            margin-top: 0;
+            color: #FFD700;
+        }
+
+        .landmark-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .landmark-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            border-radius: 8px;
+            font-family: monospace;
+        }
+
+        @media (max-width: 768px) {
+            .video-container {
+                width: 100%;
+                max-width: 600px;
+                height: auto;
+                aspect-ratio: 4/3;
+            }
+            
+            #videoElement {
+                width: 100%;
+                max-width: 480px;
+                height: auto;
+                aspect-ratio: 4/3;
+            }
+            
+            #outputCanvas {
+                width: 100%;
+                height: 100%;
+            }
+            
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            button {
+                width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🖐️ Hand Gesture Recognition</h1>
+        <p class="subtitle">Index Finger Tip Tracking with MediaPipe</p>
+        
+        <div class="video-container">
+            <video id="videoElement" autoplay muted playsinline></video>
+            <canvas id="outputCanvas"></canvas>
+        </div>
+        
+        <div class="controls">
+            <button id="startBtn" class="start-btn">Start Camera</button>
+            <button id="stopBtn" class="stop-btn" disabled>Stop Camera</button>
+        </div>
+        
+        <div id="status" class="status not-detected">
+            카메라를 시작해주세요
+        </div>
+        
+        <div class="info">
+            <h3>⭐ 마법의 손 제스처</h3>
+            <div class="landmark-info">
+                <div class="landmark-item">
+                    <strong>Index Finger Tip:</strong><br>
+                    <span id="indexTip">-</span>
+                </div>
+                <div class="landmark-item">
+                    <strong>Index Finger PIP:</strong><br>
+                    <span id="indexPip">-</span>
+                </div>
+                <div class="landmark-item">
+                    <strong>Index Finger MCP:</strong><br>
+                    <span id="indexMcp">-</span>
+                </div>
+                <div class="landmark-item">
+                    <strong>별 개수:</strong><br>
+                    <span id="starCount">0</span>
+                </div>
+            </div>
+            <p style="margin-top: 15px; font-size: 0.9em; opacity: 0.8;">
+                💡 팁: 손바닥을 쥐면 그 자리에 반짝이는 별이 생성됩니다!
+            </p>
+        </div>
+    </div>
+
+    <script>
+        class HandGestureTracker {
+            constructor() {
+                this.video = document.getElementById('videoElement');
+                this.canvas = document.getElementById('outputCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.hands = null;
+                this.isRunning = false;
+                this.lastIndexTip = null;
+                this.stars = []; // 별 저장 배열
+                
+                this.initializeElements();
+                this.initializeMediaPipe();
+            }
+
+            initializeElements() {
+                this.startBtn = document.getElementById('startBtn');
+                this.stopBtn = document.getElementById('stopBtn');
+                this.status = document.getElementById('status');
+                
+                this.startBtn.addEventListener('click', () => this.startCamera());
+                this.stopBtn.addEventListener('click', () => this.stopCamera());
+            }
+
+            initializeMediaPipe() {
+                this.hands = new Hands({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                    }
+                });
+
+                this.hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                this.hands.onResults((results) => this.onResults(results));
+            }
+
+            async startCamera() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            width: { ideal: 800 },
+                            height: { ideal: 600 },
+                            facingMode: 'user'
+                        }
+                    });
+
+                    this.video.srcObject = stream;
+                    this.isRunning = true;
+                    
+                    this.startBtn.disabled = true;
+                    this.stopBtn.disabled = false;
+                    
+                    this.updateStatus('카메라가 시작되었습니다. 손을 카메라 앞에 보여주세요.', 'not-detected');
+                    
+                    // MediaPipe 카메라 시작
+                    const camera = new Camera(this.video, {
+                        onFrame: async () => {
+                            if (this.isRunning) {
+                                await this.hands.send({ image: this.video });
+                            }
+                        },
+                        width: 800,
+                        height: 600
+                    });
+                    camera.start();
+                    
+                } catch (error) {
+                    console.error('카메라 시작 오류:', error);
+                    this.updateStatus('카메라 접근이 거부되었습니다. 권한을 허용해주세요.', 'not-detected');
+                }
+            }
+
+            stopCamera() {
+                if (this.video.srcObject) {
+                    const tracks = this.video.srcObject.getTracks();
+                    tracks.forEach(track => track.stop());
+                    this.video.srcObject = null;
+                }
+                
+                this.isRunning = false;
+                this.startBtn.disabled = false;
+                this.stopBtn.disabled = true;
+                
+                this.updateStatus('카메라가 중지되었습니다.', 'not-detected');
+                this.clearCanvas();
+            }
+
+            onResults(results) {
+                this.ctx.save();
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // 기존 별들 그리기
+                this.drawStars();
+                
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    // 첫 번째 손만 처리
+                    const landmarks = results.multiHandLandmarks[0];
+                    
+                    // Index finger tip (랜드마크 8번)
+                    const indexTip = landmarks[8];
+                    const indexPip = landmarks[6]; // Index finger PIP
+                    const indexMcp = landmarks[5]; // Index finger MCP
+                    
+                    // 화면 좌표로 변환
+                    const canvasWidth = this.canvas.width;
+                    const canvasHeight = this.canvas.height;
+                    
+                    const tipX = (1 - indexTip.x) * canvasWidth;
+                    const tipY = indexTip.y * canvasHeight;
+                    
+                    // 빨간 점만 그리기
+                    this.drawFingerDot(tipX, tipY);
+                    
+                    // 손바닥 쥐기 감지
+                    this.detectFist(landmarks);
+                    
+                    // 상태 업데이트
+                    this.updateStatus('손이 감지되었습니다! Index finger를 추적 중입니다.', 'detected');
+                    this.updateLandmarkInfo(indexTip, indexPip, indexMcp);
+                    
+                    this.lastIndexTip = { x: tipX, y: tipY };
+                    
+                } else {
+                    this.updateStatus('손이 감지되지 않았습니다. 손을 카메라 앞에 보여주세요.', 'not-detected');
+                    this.clearLandmarkInfo();
+                }
+                
+                this.ctx.restore();
+            }
+
+            drawFingerDot(x, y) {
+                // 빨간 점만 그리기
+                this.ctx.beginPath();
+                this.ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                this.ctx.fillStyle = '#FF0000';
+                this.ctx.fill();
+            }
+
+            detectFist(landmarks) {
+                // 손바닥 쥐기 감지: 모든 손가락 끝이 손바닥 중심에 가까운지 확인
+                const palmCenter = landmarks[9]; // Middle finger MCP (손바닥 중심 근사)
+                const fingertips = [4, 8, 12, 16, 20]; // Thumb, Index, Middle, Ring, Pinky tips
+                
+                let closedFingers = 0;
+                const threshold = 0.1; // 거리 임계값
+                
+                fingertips.forEach(tipIndex => {
+                    const tip = landmarks[tipIndex];
+                    const distance = Math.sqrt(
+                        Math.pow(tip.x - palmCenter.x, 2) + 
+                        Math.pow(tip.y - palmCenter.y, 2)
+                    );
+                    
+                    if (distance < threshold) {
+                        closedFingers++;
+                    }
+                });
+                
+                // 4개 이상의 손가락이 닫혀있으면 주먹으로 간주
+                if (closedFingers >= 4) {
+                    const palmX = (1 - palmCenter.x) * this.canvas.width;
+                    const palmY = palmCenter.y * this.canvas.height;
+                    
+                    // 별 추가 (중복 방지)
+                    const starExists = this.stars.some(star => 
+                        Math.abs(star.x - palmX) < 50 && Math.abs(star.y - palmY) < 50
+                    );
+                    
+                    if (!starExists) {
+                        this.stars.push({
+                            x: palmX,
+                            y: palmY,
+                            size: 20,
+                            rotation: 0,
+                            twinkle: Math.random() * 0.5 + 0.5
+                        });
+                    }
+                }
+            }
+
+            drawStars() {
+                this.stars.forEach(star => {
+                    this.drawStar(star.x, star.y, star.size, star.rotation, star.twinkle);
+                    
+                    // 별 회전 애니메이션
+                    star.rotation += 0.02;
+                    star.twinkle = Math.sin(Date.now() * 0.005 + star.x * 0.01) * 0.3 + 0.7;
+                });
+            }
+
+            drawStar(x, y, size, rotation, twinkle) {
+                const spikes = 5;
+                const outerRadius = size * twinkle;
+                const innerRadius = outerRadius * 0.4;
+                
+                this.ctx.save();
+                this.ctx.translate(x, y);
+                this.ctx.rotate(rotation);
+                
+                // 별 그라디언트
+                const gradient = this.ctx.createRadialGradient(0, 0, 0, 0, 0, outerRadius);
+                gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+                gradient.addColorStop(0.3, 'rgba(255, 215, 0, 0.8)');
+                gradient.addColorStop(0.7, 'rgba(255, 165, 0, 0.6)');
+                gradient.addColorStop(1, 'rgba(255, 69, 0, 0.3)');
+                
+                this.ctx.fillStyle = gradient;
+                this.ctx.beginPath();
+                
+                for (let i = 0; i < spikes * 2; i++) {
+                    const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                    const angle = (i * Math.PI) / spikes;
+                    const starX = Math.cos(angle) * radius;
+                    const starY = Math.sin(angle) * radius;
+                    
+                    if (i === 0) {
+                        this.ctx.moveTo(starX, starY);
+                    } else {
+                        this.ctx.lineTo(starX, starY);
+                    }
+                }
+                
+                this.ctx.closePath();
+                this.ctx.fill();
+                
+                // 별 테두리
+                this.ctx.strokeStyle = '#FFD700';
+                this.ctx.lineWidth = 2;
+                this.ctx.stroke();
+                
+                this.ctx.restore();
+            }
+
+            updateStatus(message, type) {
+                this.status.textContent = message;
+                this.status.className = `status ${type}`;
+            }
+
+            updateLandmarkInfo(tip, pip, mcp) {
+                document.getElementById('indexTip').textContent = 
+                    `X: ${((1 - tip.x) * this.canvas.width).toFixed(1)}, Y: ${(tip.y * this.canvas.height).toFixed(1)}`;
+                document.getElementById('indexPip').textContent = 
+                    `X: ${((1 - pip.x) * this.canvas.width).toFixed(1)}, Y: ${(pip.y * this.canvas.height).toFixed(1)}`;
+                document.getElementById('indexMcp').textContent = 
+                    `X: ${((1 - mcp.x) * this.canvas.width).toFixed(1)}, Y: ${(mcp.y * this.canvas.height).toFixed(1)}`;
+                document.getElementById('starCount').textContent = this.stars.length;
+            }
+
+            clearLandmarkInfo() {
+                document.getElementById('indexTip').textContent = '-';
+                document.getElementById('indexPip').textContent = '-';
+                document.getElementById('indexMcp').textContent = '-';
+                document.getElementById('starCount').textContent = '0';
+            }
+
+            clearCanvas() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.stars = []; // 별 배열도 초기화
+            }
+        }
+
+        // 애플리케이션 초기화
+        document.addEventListener('DOMContentLoaded', () => {
+            new HandGestureTracker();
+        });
+    </script>
+</body>
+</html>
